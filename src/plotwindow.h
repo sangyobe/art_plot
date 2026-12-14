@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QStandardItem>
 #include <QMutex>
+#include <QList>
 #include <memory>
 #include <chrono>
 #include "plotwidget.h"
@@ -30,6 +31,13 @@ class PlotWindow : public QMainWindow
 public:
     explicit PlotWindow(QWidget *parent = nullptr, PlotType type = PlotType::RT_PLOT);
     ~PlotWindow();
+
+    // Export/Import 등 모달 다이얼로그를 띄우는 동안에는 nested event loop에 의해
+    // 다른 PlotWindow의 refresh timer도 계속 timeout 되어 무거운 replot()이 발생할 수 있다.
+    // 모달 다이얼로그를 여는 쪽에서 아래 함수로 열려있는 모든 PlotWindow의 refresh timer를
+    // 잠시 멈췄다가 다시 시작한다.
+    static void PauseAllRefreshTimers();
+    static void ResumeAllRefreshTimers();
 
     PlotWidget *plot() const;
     QCPGraph *graph(int index) const;
@@ -166,6 +174,8 @@ private:
     std::unique_ptr<QTimer> _refreshPlotTimer;
     QMutex _graphDataGuard;
     int _refreshInterval_ms;
+
+    static QList<PlotWindow *> _instances;
 
 #ifdef USE_EMUL_DATA
 public slots:

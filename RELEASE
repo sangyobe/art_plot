@@ -1,3 +1,7 @@
+2026.12.14 [v1.5.3]
+- Export/Append/Import 시 프로그램 멈춤 현상 fix: 해당 동작시 plot refresh timer를 잠시 중단
+- Support PONIQ(CES 2027 edition).
+
 2026.10.22 [v1.5.2]
 - Support BMR2.
 

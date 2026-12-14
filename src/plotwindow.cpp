@@ -12,6 +12,20 @@
 #define REFRESH_INTERVAL_NORM (500)  // (ms)
 #define REFRESH_INTERVAL_SLOW (1000) // (ms)
 
+QList<PlotWindow *> PlotWindow::_instances;
+
+void PlotWindow::PauseAllRefreshTimers()
+{
+    foreach (PlotWindow *wnd, _instances)
+        wnd->_refreshPlotTimer->stop();
+}
+
+void PlotWindow::ResumeAllRefreshTimers()
+{
+    foreach (PlotWindow *wnd, _instances)
+        wnd->_refreshPlotTimer->start();
+}
+
 PlotWindow::ConfigOption::ConfigOption() : x_axis_auto_scroll(true),
                                            x_axis_auto_scroll_window(10.0),
                                            x_axis_begin_sec(0.0),
@@ -31,6 +45,8 @@ PlotWindow::PlotWindow(QWidget *parent, PlotType type) : QMainWindow(parent),
                                                          _plotType(type),
                                                          _configModel(nullptr)
 {
+    _instances.append(this);
+
     ui->setupUi(this);
 
     //------------------------------------------------------------------
@@ -191,6 +207,8 @@ PlotWindow::PlotWindow(QWidget *parent, PlotType type) : QMainWindow(parent),
 PlotWindow::~PlotWindow()
 {
     _refreshPlotTimer->stop();
+
+    _instances.removeOne(this);
 
     delete ui;
 }
@@ -815,7 +833,7 @@ void PlotWindow::BuildConfig()
 
 void PlotWindow::OnConfigChanged(QStandardItem *item)
 {
-    // qDebug() << "PlotWindow::OnConfigChanged(" << item->whatsThis() << ")";
+    // qDebug() << "PlotWindow::OnConfigChanged" << windowTitle() << item->whatsThis();
 
     if (item->whatsThis() == "x-Axis::AutoScroll")
     {
@@ -1135,8 +1153,7 @@ void PlotWindow::OnConfigItemGraphShowDataInfoActionSelected(QString name, int i
         const QCPGraph *graph = (const QCPGraph *)(item_title->data().value<void *>());
         if (graph)
         {
-            // qDebug() << "PlotWindow::OnConfigItemGraphShowDataInfoActionSelected";
-            // qDebug() << graph->dataCount();
+            // qDebug() << "PlotWindow::OnConfigItemGraphShowDataInfoActionSelected" << windowTitle() << graph->dataCount();
 
             DataInfoDlg *dlg = new DataInfoDlg(graph, this);
             dlg->setModal(false);
@@ -1611,7 +1628,7 @@ const QStandardItem *PlotWindow::FindFirstConfigOptionGroup(const QString &cat, 
  */
 void PlotWindow::OnRefreshPlot()
 {
-    // qDebug() << "PlotWindow::OnRefreshPlot";
+    // qDebug() << "PlotWindow::OnRefreshPlot" << windowTitle() << "timerActive=" << _refreshPlotTimer->isActive();
 
     QMutexLocker locker(&_graphDataGuard);
 
@@ -1647,7 +1664,7 @@ void PlotWindow::OnRefreshPlot()
 #ifdef USE_EMUL_DATA
 void PlotWindow::OnRecvEmul(const DataSeriesEmul &data)
 {
-    // qDebug() << "PlotWindow::OnRecvEmul";
+    // qDebug() << "PlotWindow::OnRecvEmul" << windowTitle();
 
     ui->plotwidget->graph(0)->addData(data.time, data.data[0]);
     ui->plotwidget->graph(1)->addData(data.time, data.data[1]);
@@ -1670,10 +1687,15 @@ void PlotWindow::OnResetTriggered()
 
 void PlotWindow::OnImportTriggered()
 {
+    PauseAllRefreshTimers();
+
     QString selectedFilters;
     QStringList filenames = QFileDialog::getOpenFileNames(this, "Select CSV/MCAP data files to import graphs and data from...", QDir::currentPath(), tr("Data Files (*.csv, *.mcap);;All Files (*.*)"), &selectedFilters, QFileDialog::ReadOnly);
     if (filenames.empty())
+    {
+        ResumeAllRefreshTimers();
         return;
+    }
 
     // reset(clear) all graph and data before importing new graph and data
     ResetPlot();
@@ -1682,29 +1704,45 @@ void PlotWindow::OnImportTriggered()
     ui->plotwidget->ImportData(filenames);
 
     ExtendAll();
+
+    ResumeAllRefreshTimers();
 }
 
 void PlotWindow::OnAppendTriggered()
 {
+    PauseAllRefreshTimers();
+
     QString selectedFilters;
     QStringList filenames = QFileDialog::getOpenFileNames(this, "Select CSV/MCAP data files to import graphs and data from...", QDir::currentPath(), tr("Data Files (*.csv, *.mcap);;All Files (*.*)"), &selectedFilters, QFileDialog::ReadOnly);
     if (filenames.empty())
+    {
+        ResumeAllRefreshTimers();
         return;
+    }
 
     qDebug() << "import files(append mode): " << filenames;
     ui->plotwidget->ImportData(filenames);
 
     // ExtendAll();
+
+    ResumeAllRefreshTimers();
 }
 
 void PlotWindow::OnExportTriggered()
 {
+    PauseAllRefreshTimers();
+
     QString export_dir = QFileDialog::getExistingDirectory(this, "Select a directory to export graphs and data into...", QDir::currentPath(), QFileDialog::ShowDirsOnly);
     if (export_dir.isNull())
+    {
+        ResumeAllRefreshTimers();
         return;
+    }
 
     qDebug() << "export dir: " << export_dir;
     ui->plotwidget->ExportData(export_dir);
+
+    ResumeAllRefreshTimers();
 }
 
 void PlotWindow::OnCloseTriggered()

@@ -4,6 +4,7 @@
 #include "ArbitraryStateDataHandler.h"
 #include "DualArmDataHandler.h"
 #include "PonyTALDataHandler.h"
+#include "PoniqDataHandler.h"
 #include "BMR2DataHandler.h"
 #include "LeoQuadDataHandler.h"
 #include "LeoQuadWheelDataHandler.h"
@@ -183,6 +184,10 @@ bool MainWindow::CreatePlotWindows(const std::string &profile_name)
              profile_lname == "pt")
     {
         _dataHandler = std::make_unique<PonyTALDataHandler>(this);
+    }
+    else if (profile_lname == "poniq")
+    {
+        _dataHandler = std::make_unique<PoniqDataHandler>(this);
     }
     else if (profile_lname == "bmr2")
     {
