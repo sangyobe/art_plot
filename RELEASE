@@ -1,5 +1,8 @@
 2026.12.14 [v1.5.3]
 - Export/Append/Import 시 프로그램 멈춤 현상 fix: 해당 동작시 plot refresh timer를 잠시 중단
+- GUI 응답성 개선
+    - OnRefreshPlot() timer callback에서 필요한 경우에만 QCustomPlot::replot() 함수를 호출하도록 함
+    - Network thread에서 데이터 수신시 pending data queue에 buffering하고 GUI thread는 필요시 데이터를 swap하여 lock이 되는 시간 최소화(buffering and swap)
 - Support PONIQ(CES 2027 edition).
 
 2026.10.22 [v1.5.2]

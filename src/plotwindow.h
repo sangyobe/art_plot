@@ -7,6 +7,7 @@
 #include <QList>
 #include <memory>
 #include <chrono>
+#include <vector>
 #include "plotwidget.h"
 
 //#define USE_EMUL_DATA
@@ -172,10 +173,21 @@ private:
     std::atomic<double> _lastRecvTime;
     std::atomic<bool> _isNewDataReceived;
     std::unique_ptr<QTimer> _refreshPlotTimer;
-    QMutex _graphDataGuard;
     int _refreshInterval_ms;
 
     static QList<PlotWindow *> _instances;
+
+    // AddData()는 데이터 수신 스레드(네트워크/구독 콜백)에서 호출될 수 있으므로,
+    // 그 자리에서 바로 QCPGraph(GUI 객체)를 건드리지 않고 pending buffer에만 쌓는다.
+    // 실제 반영(QCPGraph::addData)은 GUI 스레드인 OnRefreshPlot()에서만 수행한다.
+    struct PendingDataPoint
+    {
+        int gid;
+        double key;
+        double value;
+    };
+    std::vector<PendingDataPoint> _pendingData;
+    QMutex _graphDataGuard; // _pendingData 보호용 (lock 보유 시간을 짧게 유지)
 
 #ifdef USE_EMUL_DATA
 public slots:

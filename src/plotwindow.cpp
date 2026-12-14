@@ -325,8 +325,10 @@ int PlotWindow::GetGraphCount()
 
 void PlotWindow::AddData(int gid, double key, double value)
 {
+    // 데이터 수신 스레드에서 호출될 수 있으므로 QCustomPlot(GUI 객체)은 건드리지 않고
+    // pending buffer에만 쌓는다. 실제 반영은 GUI 스레드의 OnRefreshPlot()에서 수행한다.
     QMutexLocker locker(&_graphDataGuard);
-    ui->plotwidget->graph(gid)->addData(key, value);
+    _pendingData.push_back({gid, key, value});
 }
 
 void PlotWindow::SetGraphVisible(const QString &name, bool visible)
@@ -398,7 +400,10 @@ void PlotWindow::ResetPlot()
 
 void PlotWindow::ResetData()
 {
-    QMutexLocker locker(&_graphDataGuard);
+    {
+        QMutexLocker locker(&_graphDataGuard);
+        _pendingData.clear(); // 아직 반영되지 않은 데이터도 함께 버린다
+    }
 
     for (int g = 0; g < ui->plotwidget->graphCount(); g++)
     {
@@ -419,7 +424,6 @@ void PlotWindow::ResetData()
 
 void PlotWindow::Replot()
 {
-    QMutexLocker locker(&_graphDataGuard);
     ui->plotwidget->replot();
 }
 
@@ -1394,7 +1398,7 @@ void PlotWindow::OnHorzScrollBarChanged(int value)
     if (qAbs(ui->plotwidget->xAxis->range().center() - value / 100.0) > 0.01) // if user is dragging plot, we don't want to replot twice
     {
         ui->plotwidget->xAxis->setRange(value / 100.0, ui->plotwidget->xAxis->range().size(), Qt::AlignCenter);
-        // ui->plotwidget->replot();
+        ui->plotwidget->replot();
     }
 }
 
@@ -1404,7 +1408,7 @@ void PlotWindow::OnVertScrollBarChanged(int value)
     if (qAbs(ui->plotwidget->yAxis->range().center() + value / 100.0) > 0.01) // if user is dragging plot, we don't want to replot twice
     {
         ui->plotwidget->yAxis->setRange(-value / 100.0, ui->plotwidget->yAxis->range().size(), Qt::AlignCenter);
-        // ui->plotwidget->replot();
+        ui->plotwidget->replot();
     }
 }
 
@@ -1563,6 +1567,8 @@ void PlotWindow::ExtendAll()
         // AdjustPlotYRange();
         ui->plotwidget->yAxis->setRange(range);
     }
+
+    ui->plotwidget->replot();
 }
 
 void PlotWindow::AdjustPlotXRange()
@@ -1630,11 +1636,28 @@ void PlotWindow::OnRefreshPlot()
 {
     // qDebug() << "PlotWindow::OnRefreshPlot" << windowTitle() << "timerActive=" << _refreshPlotTimer->isActive();
 
-    QMutexLocker locker(&_graphDataGuard);
+    // pending buffer를 통째로 꺼내온다. lock을 잡는 구간은 포인터 swap 뿐이라
+    // 데이터 수신 스레드(AddData)가 거의 기다리지 않는다.
+    std::vector<PendingDataPoint> pendingData;
+    {
+        QMutexLocker locker(&_graphDataGuard);
+        pendingData.swap(_pendingData);
+    }
+
+    // 이 아래부터는 lock 없이(GUI 스레드 단독으로) QCPGraph/QCustomPlot을 조작한다.
+    bool needReplot = !pendingData.empty(); // 실제로 반영된 데이터가 있을 때만 다시 그린다
+
+    for (const auto &p : pendingData)
+    {
+        QCPGraph *g = ui->plotwidget->graph(p.gid);
+        if (g)
+            g->addData(p.key, p.value);
+    }
 
     if (_isNewDataReceived)
     {
         _isNewDataReceived = false; // reset switch!
+        needReplot = true;
 
         double di =
             qMax(0.0, _lastRecvTime - _configOption.x_axis_auto_scroll_window);
@@ -1658,7 +1681,8 @@ void PlotWindow::OnRefreshPlot()
                    100);
     }
 
-    ui->plotwidget->replot();
+    if (needReplot)
+        ui->plotwidget->replot();
 }
 
 #ifdef USE_EMUL_DATA
