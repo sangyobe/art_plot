@@ -1027,6 +1027,10 @@ void PlotWindow::OnConfigChanged(QStandardItem *item)
             {
                 graph->setName(item->data(Qt::DisplayRole).toString());
             }
+
+            // visibility 변경은 OnRefreshPlot()의 조건부 replot()으로는 반영되지
+            // 않으므로(새 데이터가 없으면 replot 하지 않음) 여기서 명시적으로 호출.
+            ui->plotwidget->replot();
         }
     }
     else if (item->whatsThis() == "Data series::Visible_All" || item->whatsThis() == "Data series::Visible_Group")
@@ -1054,6 +1058,10 @@ void PlotWindow::OnConfigItemGraphClicked(QString name, int index)
 
             // select new
             SelectGraph(name, index);
+
+            // selection 변경은 replot()을 호출해야 화면에 반영된다(OnRefreshPlot()은
+            // 새 데이터가 있을 때만 replot 하므로, 여기서 명시적으로 호출해줘야 함).
+            ui->plotwidget->replot();
         }
         else
         {
